@@ -11,7 +11,8 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "test:browser": "node tests/browser.mjs",
-    "format": "prettier --write src index.html scripts tests vite.config.ts"
+    "format": "prettier --write src index.html scripts tests vite.config.ts",
+    "offline": "node scripts/assets.mjs && node scripts/offline.mjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.2.5",

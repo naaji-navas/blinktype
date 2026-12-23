@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { preview } from 'vite'
+import { pathToFileURL } from 'node:url'
 import { inflateSync } from 'node:zlib'
 import { readFile } from 'node:fs/promises'
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
-const base = new URL(server.resolvedUrls.local[0])
+const base = process.env.OFFLINE
+  ? pathToFileURL('release/Blinktype.html')
+  : new URL(server.resolvedUrls.local[0])
 let browser
 try {
   browser = await chromium.launch({ executablePath: process.env.BROWSER_PATH })
@@ -41,32 +44,36 @@ try {
   await page.setInputFiles('#files', 'public/demo.png')
   assert.match(await page.locator('#notice').textContent(), /two or three/)
 
+  const fixture = 'data:image/png;base64,' + (await readFile('public/demo.png')).toString('base64')
   // Simulate the file picker with the two individual, fictional demo exposures.
   for (const count of [2, 3]) {
-    await page.evaluate(async (count) => {
-      const image = document.querySelector('#files')
-      const source = new Image()
-      source.src = './demo.png'
-      await source.decode()
-      const files = new DataTransfer()
-      const canvas = document.createElement('canvas')
-      canvas.width = 1536
-      canvas.height = 512
-      const ctx = canvas.getContext('2d')
-      for (let i = 0; i < count; i++) {
-        ctx.drawImage(source, 0, i % 2 ? -512 : 0)
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve))
-        files.items.add(new File([blob], 'sample-' + i + '.png', { type: 'image/png' }))
-      }
-      image.files = files.files
-      image.dispatchEvent(new Event('change'))
-    }, count)
+    await page.evaluate(
+      async ({ count, fixture }) => {
+        const image = document.querySelector('#files')
+        const source = new Image()
+        source.src = fixture
+        await source.decode()
+        const files = new DataTransfer()
+        const canvas = document.createElement('canvas')
+        canvas.width = 1536
+        canvas.height = 512
+        const ctx = canvas.getContext('2d')
+        for (let i = 0; i < count; i++) {
+          ctx.drawImage(source, 0, i % 2 ? -512 : 0)
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve))
+          files.items.add(new File([blob], 'sample-' + i + '.png', { type: 'image/png' }))
+        }
+        image.files = files.files
+        image.dispatchEvent(new Event('change'))
+      },
+      { count, fixture },
+    )
     for (let step = 0; step <= count; step++) {
       await page.waitForFunction(
         () => document.querySelector('#align').open || !document.querySelector('#add').disabled,
       )
       if (!(await page.locator('#align').isVisible())) break
-      await page.click('#apply')
+      throw Error('Expected automatic landmarks for both demo inputs')
     }
     await page.waitForSelector('#add:enabled')
     const labels = await page.locator('.shot').allTextContents()

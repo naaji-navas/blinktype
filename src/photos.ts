@@ -8,10 +8,24 @@ export function canvas(w: number, h: number) {
   return c
 }
 
+// The downloadable edition embeds these resources in its HTML. Only
+// decompress the detector when the user selects photos.
+async function embedded(id: string, mime: string) {
+  const text = document.getElementById(id)?.textContent
+  if (!text) return null
+  const packed = Uint8Array.from(atob(text), (ch) => ch.charCodeAt(0))
+  const bytes = await new Response(
+    new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')),
+  ).arrayBuffer()
+  return new Blob([bytes], { type: mime })
+}
+
 export async function demo(): Promise<Photo[]> {
   const image = new Image()
-  image.src = new URL('demo.png', document.baseURI).href
+  const local = await embedded('offline-demo', 'image/png')
+  image.src = local ? URL.createObjectURL(local) : new URL('demo.png', document.baseURI).href
   await image.decode()
+  if (local) URL.revokeObjectURL(image.src)
   return [false, true].map((closed, i) => {
     const c = canvas(1536, 512)
     c.getContext('2d')!.drawImage(image, 0, -512 * i)
@@ -48,9 +62,23 @@ export async function demo(): Promise<Photo[]> {
 async function loadDetector() {
   const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision')
   const path = new URL('vision', document.baseURI).href
-  const files = await FilesetResolver.forVisionTasks(path)
+  const [loader, binary, model] = await Promise.all([
+    embedded('offline-loader', 'application/javascript'),
+    embedded('offline-wasm', 'application/wasm'),
+    embedded('offline-model', 'application/octet-stream'),
+  ])
+  const files =
+    loader && binary
+      ? {
+          wasmLoaderPath: URL.createObjectURL(loader),
+          wasmBinaryPath: URL.createObjectURL(binary),
+        }
+      : await FilesetResolver.forVisionTasks(path)
+  const baseOptions = model
+    ? { modelAssetBuffer: new Uint8Array(await model.arrayBuffer()) }
+    : { modelAssetPath: path + '/face_landmarker.task' }
   return FaceLandmarker.createFromOptions(files, {
-    baseOptions: { modelAssetPath: path + '/face_landmarker.task' },
+    baseOptions,
     runningMode: 'IMAGE',
     numFaces: 2,
     minFaceDetectionConfidence: 0.45,

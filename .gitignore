@@ -10,3 +10,4 @@ test-results/
 *.blink
 !examples/demo.blink
 __pycache__/
+release/
