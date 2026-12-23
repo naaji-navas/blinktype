@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101011" />
+    <meta
+      name="description"
+      content="Turn two or three photos into a blinking ASCII portrait. Align, customize and export locally in your browser."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <title>Blinktype — ASCII eye studio</title>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" /></symbol>
+      <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V3M7 8l5-5 5 5M4 15v5h16v-5" /></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4" /></symbol>
+      <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor" /></symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2" />
+        <rect x="4" y="10" width="16" height="11" rx="3" />
+      </symbol>
+      <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6H6m12 0v12" /></symbol>
+      <symbol id="reload" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7" /></symbol>
+      <symbol id="pencil" viewBox="0 0 24 24"><path d="M3 21l1-6L16 3l5 5L9 20ZM13 6l5 5" /></symbol>
+      <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5" /></symbol>
+      <symbol id="picture" viewBox="0 0 24 24">
+        <rect x="3" y="4" width="18" height="16" rx="3" />
+        <path d="m3 17 6-6 5 5 3-3 4 4" />
+        <circle cx="15.5" cy="9" r="1" />
+      </symbol>
+    </svg>
+    <header>
+      <div class="wrap bar">
+        <h1><img src="./mark.svg" alt="" />Blinktype</h1>
+        <span class="tagline">ASCII eye studio</span>
+        <a href="https://github.com/naaji-navas/blinktype" target="_blank" rel="noopener noreferrer"
+          >GitHub <svg><use href="#arrow" /></svg
+        ></a>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="viewer" aria-label="Animation">
+        <div class="panel stage">
+          <div class="titlebar mono">
+            <i></i><span id="state">Live preview</span><span id="grid">180 × 60</span>
+          </div>
+          <button id="face" type="button" aria-label="Blink" title="Click to blink">
+            <canvas id="screen" width="1800" height="720"
+              >Blinking portrait made from letters and symbols.</canvas
+            >
+          </button>
+          <div id="console" aria-hidden="true" class="mono">
+            <div class="ey-command"><span>❯</span> ./render eyes --live <b>Live</b></div>
+            <canvas class="ey-output"></canvas>
+          </div>
+        </div>
+        <div id="transport">
+          <button id="toggle" aria-label="Pause" class="icon">
+            <svg><use href="#pause" /></svg>
+          </button>
+          <input id="seek" type="range" min="0" max="5400" value="0" aria-label="Animation time" />
+          <output id="clock" class="mono">0.00 / 5.40</output>
+          <button class="secondary" id="blink"><img src="./mark.svg" alt="" /> Blink</button>
+        </div>
+      </section>
+      <aside>
+        <section class="panel editor" id="inputPanel">
+          <div class="row">
+            <h2>Source photos</h2>
+            <button id="reset" class="text" hidden>
+              <svg><use href="#reload" /></svg>Use demo</button
+            ><span class="badge" id="demoTag">DEMO</span>
+          </div>
+          <div id="photos"></div>
+          <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+          <button class="primary" id="add">
+            <svg><use href="#upload" /></svg>Choose 2–3 photos
+          </button>
+          <p id="hint">Use one with eyes open and one closed. A third angle is optional.</p>
+          <p id="notice" role="status" hidden></p>
+        </section>
+        <section class="panel editor">
+          <h2>Render settings</h2>
+          <div class="setting">
+            <span>Ink</span>
+            <div id="swatches" role="group" aria-label="Ink color"></div>
+          </div>
+          <div class="setting">
+            <span>Detail</span>
+            <div class="group" id="detail" role="group" aria-label="Detail">
+              <button data-value="120">Low</button
+              ><button data-value="180" aria-pressed="true">Med</button
+              ><button data-value="240">High</button>
+            </div>
+          </div>
+          <div class="setting">
+            <span>Speed</span>
+            <div class="group" id="speed" role="group" aria-label="Playback speed">
+              <button data-value="0.5">0.5×</button
+              ><button data-value="1" aria-pressed="true">1×</button
+              ><button data-value="1.5">1.5×</button>
+            </div>
+          </div>
+          <div class="actions">
+            <button id="export" class="secondary">
+              <svg><use href="#download" /></svg>Video
+            </button>
+            <button id="png" class="secondary" title="Save current frame as PNG">PNG</button>
+            <button
+              class="secondary"
+              id="terminal"
+              title="Download a .blink loop for the Python terminal player"
+            >
+              Terminal
+            </button>
+          </div>
+          <p id="recording" role="status" hidden></p>
+        </section>
+      </aside>
+      <footer>
+        <svg><use href="#lock" /></svg> Photos stay in your browser.<span>Open source · MIT</span>
+      </footer>
+    </main>
+    <dialog id="align">
+      <form method="dialog" class="editor">
+        <div class="row">
+          <h2 id="dialogTitle">Align eyes</h2>
+          <button class="icon" value="cancel" aria-label="Close" formnovalidate>
+            <svg><use href="#close" /></svg>
+          </button>
+        </div>
+        <p>Place the two markers at the centers of the eyes. Drag them or tap near each eye.</p>
+        <div class="adjust">
+          <canvas id="editPhoto"></canvas>
+          <button type="button" id="left" aria-label="Left marker. Use arrow keys to adjust."></button>
+          <button
+            type="button"
+            id="right"
+            aria-label="Right marker. Use arrow keys to adjust."
+          ></button>
+        </div>
+        <div class="setting">
+          <label for="pose">Eyes in this photo</label>
+          <select id="pose">
+            <option value="open">Open</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>
+        <p id="invalid" role="alert" hidden></p>
+        <button type="submit" id="apply" value="apply" class="primary">Apply alignment</button>
+      </form>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

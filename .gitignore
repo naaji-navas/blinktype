@@ -1,0 +1,12 @@
+node_modules/
+dist/
+public/vision/
+.DS_Store
+.env*
+*.log
+coverage/
+test-results/
+
+*.blink
+!examples/demo.blink
+__pycache__/

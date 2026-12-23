@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+"""Monochrome, offline terminal player for Blinktype .blink loops."""
+import os
+import random
+import select
+import shutil
+import signal
+import sys
+import termios
+import time
+import tty
+import zlib
+from pathlib import Path
+
+ESC = "\033["
+BLACK = ESC + "48;5;16m"
+WHITE = ESC + "38;5;255m"
+GRAY = ESC + "38;5;245m"
+DENSITY = (" ", " .", ".,'", ".,:", ":;!", "-+!i", "ijl?/", "tvxz", "ykuo", "hae6", "3hkn", "H8RX", "B9DK", "MW%#", "@M&#")
+TONES = [ESC + "38;5;" + str(min(255, 232 + round(23 * (v / 47) ** 1.6))) + "m" for v in range(48)]
+SIZE = 180 * 60
+COUNT = 324
+
+
+def load(path):
+    expected = SIZE * COUNT
+    with path.open('rb') as stream:
+        data = stream.read(expected + 4096)
+    decoder = zlib.decompressobj()
+    frames = decoder.decompress(data, expected + 1)
+    if not decoder.eof or len(frames) != expected or max(frames) > 47:
+        raise ValueError("invalid .blink loop")
+    return frames
+
+
+source = Path(__file__).resolve().parent / "examples" / "demo.blink"
+if len(sys.argv) > 1 and sys.argv[1] not in ("eyes", "--live", "--once"):
+    source = Path(sys.argv[1]).expanduser()
+try:
+    SOURCE = load(source)
+except (ValueError, OSError, zlib.error) as exc:
+    sys.exit(f"Could not open loop: {exc}")
+
+
+def position(row, col):
+    return f"{ESC}{row};{col}H"
+
+
+def grid(w, h):
+    # Bilinearly sample the original glyph brightness, before font rasterization.
+    rng = random.Random(28)
+    for row in range(h):
+        y = min(58.999, max(0, (row + .5) * 60 / h - .5))
+        seeds = [rng.randrange(256) for _ in range(w)]
+        for col in range(w):
+            x = min(178.999, max(0, (col + .5) * 180 / w - .5))
+            index = int(y) * 180 + int(x)
+            seed_col = min(col, w-1-col) if 26 <= y <= 50 else col
+            yield index, x % 1, y % 1, seeds[seed_col]
+
+
+def run():
+    started = time.monotonic()
+    terminal = None
+    total = 0
+    while True:
+        seconds = time.monotonic() - started
+        frame = int(seconds * 60) % COUNT
+        src = memoryview(SOURCE)[frame * SIZE:(frame + 1) * SIZE]
+        dims = shutil.get_terminal_size((120, 36))
+        out = [BLACK]
+        if terminal != dims:
+            terminal = dims
+            cols, rows = terminal
+            w = max(1, min(cols - 4, int((rows - 5) * 5.4), 300))
+            h = max(1, min(rows - 5, round(w / 5.4)))
+            left = 1 + (cols - w) // 2
+            top = max(1, (rows - h - 4) // 2 + 1)
+            cells = list(grid(w, h))
+            prev = [-1] * len(cells)
+            out.extend([ESC + "2J", position(top, left), WHITE, "❯ ./render eyes --live"[:w]])
+            if w > 48:
+                out.extend([position(top, left + w - 6), WHITE, "● LIVE"])
+        last = -2
+        changes = 0
+        for i, (p, u, v, seed) in enumerate(cells):
+            a = src[p] + u * (src[p + 1] - src[p])
+            b = src[p + 180] + u * (src[p + 181] - src[p + 180])
+            light = round(a + v * (b - a))
+            if prev[i] == light:
+                continue
+            if last + 1 != i or i % w == 0:
+                out.append(position(top + 2 + i // w, left + i % w))
+            if last < 0 or prev[last] != light:
+                out.append(TONES[light])
+            group = DENSITY[light * len(DENSITY) // 48]
+            out.append(group[seed % len(group)])
+            prev[i] = light
+            last = i
+            changes += 1
+        total += 1
+        footer = f"frame {total:05d}   {changes:5d} edits"
+        out.extend([position(top+h+3, left), GRAY, footer[:w]])
+        if w > 54:
+            keys = "[space] blink   [q] quit"
+            out.extend([position(top+h+3, left+w-len(keys)), WHITE, keys])
+        sys.stdout.write("".join(out))
+        sys.stdout.flush()
+        if "--once" in sys.argv or not sys.stdout.isatty():
+            return
+        if select.select([sys.stdin], [], [], .025)[0]:
+            key = os.read(sys.stdin.fileno(), 1)
+            if key in (b"q", b"Q", b"\x03", b"\x1b", b""):
+                return
+            if key == b" ":
+                started = time.monotonic() - 2.16
+
+
+if __name__ == "__main__":
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd) if sys.stdin.isatty() else None
+    try:
+        if saved:
+            tty.setcbreak(fd)
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        sys.stdout.write(ESC + "?1049h" + ESC + "?25l")
+        run()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if saved:
+            termios.tcsetattr(fd, termios.TCSADRAIN, saved)
+        sys.stdout.write(ESC + "0m" + ESC + "?25h" + ESC + "?1049l")
+        sys.stdout.flush()
